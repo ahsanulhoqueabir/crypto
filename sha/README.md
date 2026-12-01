@@ -22,7 +22,7 @@ Input-এর default mapping হলো **alphabet mapping**: `A/a = 0, B/b = 1, 
 Notebook আর এই guide শেষ করার পর একজন student যা পারবে:
 
 - **Alphabet mapping** (`A/a = 0 … Z/z = 25`) দিয়ে letter থেকে byte বানাতে পারবে, আর কেন এটা ASCII থেকে আলাদা সেটা বুঝবে।
-- **Character, byte আর bit**-এর পার্থক্য পরিষ্কারভাবে বুঝবে, বিশেষ করে UTF-8-এ বাংলা character কেন 3 byte নেয়।
+- **Letter, byte আর bit**-এর পার্থক্য পরিষ্কারভাবে বুঝবে (1 letter = 1 byte = 8 bit)।
 - SHA-512 **padding** নিজে হাতে হিসাব করতে পারবে, আর 111/112/113-byte boundary case ব্যাখ্যা করতে পারবে।
 - Padded message-কে **1024-bit block** আর **16 × 64-bit word**-এ ভাগ করতে পারবে (big-endian)।
 - **Message Schedule** দিয়ে 16টা word থেকে 80টা word কীভাবে তৈরি হয় সেটা ধাপে ধাপে derive করতে পারবে।
@@ -50,7 +50,7 @@ SHA-512 পুরোপুরি **64-bit word** ব্যবহার করে
 
 ```
 Message (text)
-   │  Alphabet mapping (A/a = 0 … Z/z = 25)   [অথবা UTF-8 / Hex]
+   │  Alphabet mapping (A/a = 0 … Z/z = 25)
    ▼
 Bytes ──► Padding (1 + K zeros + 128-bit length)
    │
@@ -78,11 +78,9 @@ Hᵢ = Hᵢ₋₁ + (a..h)  →  শেষ block-এর পর 512-bit digest
 
 Notebook-এর Module 1–8 ঠিক এই ক্রমে সাজানো।
 
-## 5. Character-to-Byte Conversion: Alphabet Mapping and UTF-8
+## 5. Character-to-Byte Conversion: Alphabet Mapping
 
-Hash function **byte** নিয়ে কাজ করে, character নিয়ে নয়। তাই প্রথম ধাপে input-কে bytes-এ রূপান্তর করতে হয়। Notebook-এ তিনটা **Input mode** আছে। Default হলো **Alphabet**।
-
-### 5.1 Alphabet mapping (default)
+Hash function **byte** নিয়ে কাজ করে, character নিয়ে নয়। তাই প্রথম ধাপে input-কে bytes-এ রূপান্তর করতে হয়। এই notebook-এ input রূপান্তরের একটাই পদ্ধতি: **alphabet mapping**।
 
 প্রতিটা ইংরেজি letter-কে বর্ণমালায় তার অবস্থান অনুযায়ী একটা সংখ্যা দেওয়া হয়:
 
@@ -106,7 +104,7 @@ A/a = 0, B/b = 1, C/c = 2, …, Y/y = 24, Z/z = 25
 - **ASCII value ব্যবহার হয় না।** ASCII-তে `A` = 65 (`0x41`), কিন্তু এখানে `A` = 0। Mapping-টা একটা explicit table (`ALPHABET_MAP`) থেকে আসে, `ord()` থেকে নয়।
 - Decimal মান 0–25, তাই **hexadecimal মান `00`–`19`** (কারণ 25 = 0x19)।
 - প্রতিটা letter **একটা byte** (8 bit) হয়। তাই `L = 8 × (letter count)`। 0–25 রাখতে 5 bit যথেষ্ট, কিন্তু SHA-512 byte নিয়ে কাজ করে বলে প্রতিটা মান একটা পূর্ণ byte-এ বসানো হয় (উপরের 3 bit শূন্য)।
-- Letter ছাড়া অন্য কিছু (space, digit, যতিচিহ্ন, বাংলা অক্ষর, `Ä`) থাকলে notebook কোন position-এ সমস্যা সেটা জানিয়ে error দেয়। Space বা অন্য কিছু hash করতে হলে **Text (UTF-8)** mode ব্যবহার করো।
+- Letter ছাড়া অন্য কিছু (space, digit, যতিচিহ্ন, বাংলা অক্ষর, `Ä`) থাকলে notebook কোন position-এ সমস্যা সেটা জানিয়ে error দেয়। যেমন `CSE JNU` (মাঝে space) reject হয়; `CSEJNU` লিখতে হবে।
 
 **উদাহরণ:**
 
@@ -117,31 +115,6 @@ A/a = 0, B/b = 1, C/c = 2, …, Y/y = 24, Z/z = 25
 | `JAGANNATHUNIVERSITY` | `09 00 06 00 0d 0d 00 13 07 14 0d 08 15 04 11 12 08 13 18` | 152 | `090006000d0d0013` |
 
 যেমন `CSEJNU`: C = 2, S = 18, E = 4, J = 9, N = 13, U = 20। Hex-এ লিখলে `02 12 04 09 0d 14`। W[0]-তে প্রথম 6 byte-এর পর `80` হলো padding-এর `1` bit।
-
-### 5.2 UTF-8 (Text mode)
-
-UTF-8 একটা **variable-length encoding**। প্রতিটা Unicode **code point** 1 থেকে 4 byte নেয়:
-
-| Code point range | Bytes | Bit pattern | উদাহরণ |
-|---|---|---|---|
-| U+0000 – U+007F | 1 | `0xxxxxxx` | `a` → `61` |
-| U+0080 – U+07FF | 2 | `110xxxxx 10xxxxxx` | `é` → `C3 A9` |
-| U+0800 – U+FFFF | 3 | `1110xxxx 10xxxxxx 10xxxxxx` | `আ` (U+0986) → `E0 A6 86` |
-| U+10000 – U+10FFFF | 4 | `11110xxx 10xxxxxx ×3` | `🔐` → `F0 9F 94 90` |
-
-**বাংলা উদাহরণ:** `"আমি"` দেখতে 2টা অক্ষর মনে হলেও আসলে এতে 3টা code point আছে: `আ` (U+0986), `ম` (U+09AE), আর vowel sign `ি` (U+09BF)। প্রতিটা 3 byte নেয়:
-
-```
-আ → E0 A6 86     ম → E0 A6 AE     ি → E0 A6 BF
-```
-
-তাহলে 3 code point হলো 9 bytes, আর `L = 72 bits`। (মনে রেখো, UTF-8-এ ইংরেজি letter-এর byte তার ASCII মান, যেমন `A` → `41`। Alphabet mode-এ সেটা `00`।) Notebook-এর table-এ প্রতিটা code point-এর সবগুলো byte আলাদা sub-row-এ দেখানো হয়। Combining mark (যেমন `ি`) একটা dotted circle `◌` দিয়ে দেখানো হয়, যাতে বোঝা যায় এটা আলাদা code point।
-
-> ⚠️ **Character count ≠ byte count ≠ bit count.** Padding-এ সবসময় **bit count `L`** লাগে, যেখানে `L = 8 × (byte count)`।
-
-### 5.3 Hex bytes
-
-এই mode-এ raw byte সরাসরি hex আকারে দেওয়া যায় (যেমন `61 62 63`)।
 
 ## 6. Message Padding
 
@@ -177,21 +150,25 @@ K = (896 − (L + 1)) mod 1024        (0 ≤ K ≤ 1023, smallest non-negative)
 | Message | L (bits) | K | Total | Blocks | মন্তব্য |
 |---|---|---|---|---|---|
 | Empty `""` | 0 | 895 | 1024 | 1 | ফাঁকা message-ও এক block হয় |
-| `"abc"` | 24 | 871 | 1024 | 1 | |
-| 111 bytes | 888 | 7 | 1024 | 1 | একদম tight fit: 888+1+7+128 = 1024 |
-| **112 bytes** | **896** | **1023** | **2048** | **2** | `1` bit + 128-bit length জায়গা পায় না, তাই **extra block** লাগে |
-| 113 bytes | 904 | 1015 | 2048 | 2 | |
-| 300 bytes | 2400 | 543 | 3072 | 3 | multi-block |
+| `CSEJNU` | 48 | 847 | 1024 | 1 | |
+| `AHSANULHOQUEABIR` | 128 | 767 | 1024 | 1 | |
+| `JAGANNATHUNIVERSITY` | 152 | 743 | 1024 | 1 | |
+| 111 letters | 888 | 7 | 1024 | 1 | একদম tight fit: 888+1+7+128 = 1024 |
+| **112 letters** | **896** | **1023** | **2048** | **2** | `1` bit + 128-bit length জায়গা পায় না, তাই **extra block** লাগে |
+| 113 letters | 904 | 1015 | 2048 | 2 | |
+| 304 letters | 2432 | 511 | 3072 | 3 | multi-block (`JAGANNATHUNIVERSITY` × 16) |
 
-**112-byte case:** L = 896 হলে `1` bit যোগ করার পর length 897 হয়ে যায়, তখন এই block-এ 128-bit length field-এর জায়গা থাকে না। তাই K = 1023 zero দিয়ে পরের block পর্যন্ত যেতে হয়। এখানে খেয়াল রাখতে হবে যে K = 1023 মানে প্রায় পুরো একটা নতুন block শুধু padding দিয়ে ভরা।
+(প্রতিটা letter এক byte, তাই "112 letters" আর "112 bytes" একই কথা।)
 
-### Worked example: `"abc"`
+**112-letter case:** L = 896 হলে `1` bit যোগ করার পর length 897 হয়ে যায়, তখন এই block-এ 128-bit length field-এর জায়গা থাকে না। তাই K = 1023 zero দিয়ে পরের block পর্যন্ত যেতে হয়। এখানে খেয়াল রাখতে হবে যে K = 1023 মানে প্রায় পুরো একটা নতুন block শুধু padding দিয়ে ভরা।
+
+### Worked example: `CSEJNU`
 
 ```
-61 62 63 | 80        | 00 × 108  | 00…0018 (16 bytes)
- message  | '1' + 7   | zeros     | L = 24 = 0x18
- 24 bits  | zeros     | 864 bits  | 128 bits        → 24 + 8 + 864 + 128 = 1024 bits
-                       K = 7 + 864 = 871
+02 12 04 09 0d 14 | 80        | 00 × 105  | 00…0030 (16 bytes)
+ message           | '1' + 7   | zeros     | L = 48 = 0x30
+ 48 bits           | zeros     | 840 bits  | 128 bits     → 48 + 8 + 840 + 128 = 1024 bits
+                                K = 7 + 840 = 847
 ```
 
 Notebook-এর **Bit inspector**-এ প্রতিটা bit-এর position (hover করলে) আর রং দেখা যায়: নীল = message, লাল = `1` bit, হলুদ = zero padding, সবুজ = length field। **"Go to '1' bit"** আর **"Go to length field"** button দিয়ে সরাসরি সেই জায়গায় যাওয়া যায়।
@@ -217,12 +194,12 @@ M[j] = block-এর byte (8j) থেকে (8j+7), big-endian হিসেবে
 W[j] = M[j]                                                     (0 ≤ j ≤ 15)
 ```
 
-**Big-endian** মানে প্রথম byte হলো সবচেয়ে significant byte। যেমন `"abc"`-এর Block 0:
+**Big-endian** মানে প্রথম byte হলো সবচেয়ে significant byte। যেমন `CSEJNU`-এর Block 0:
 
 ```
-W[0]  = 6162638000000000     ('a' 'b' 'c' 0x80 00 00 00 00)
+W[0]  = 021204090d148000     (C S E J N U = 02 12 04 09 0d 14, তারপর 0x80, 00)
 W[1..14] = 0000000000000000
-W[15] = 0000000000000018     (length field-এর নিচের 64 bit = 24)
+W[15] = 0000000000000030     (length field-এর নিচের 64 bit = 48)
 ```
 
 Module 4-এর **Word inspector**-এ যেকোনো word-এর 64টা bit MSB (bit 63) থেকে LSB (bit 0) পর্যন্ত, byte-wise ভাগ করে দেখা যায়। প্রতিটা bit message-এর কোন global position থেকে এসেছে সেটাও tooltip-এ দেখা যায়।
@@ -251,17 +228,17 @@ W[t] = ( σ1(W[t−2]) + W[t−7] + σ0(W[t−15]) + W[t−16] ) mod 2⁶⁴   1
 
 একটা **dependency map**-এ W[0..79]-এর মধ্যে target word আর তার চারটা input রং দিয়ে আলাদা করে দেখানো হয়।
 
-### Worked example: `"abc"`-এর W[17]
+### Worked example: `CSEJNU`-এর W[17]
 
 ```
 W[17] = σ1(W[15]) + W[10] + σ0(W[2]) + W[1]
-      = σ1(0x18)  +   0   +    0     +   0
-σ1(0x18) = ROTR¹⁹(0x18) ⊕ ROTR⁶¹(0x18) ⊕ SHR⁶(0x18)
-         = 0003000000000000 ⊕ 00000000000000c0 ⊕ 0000000000000000
-         = 00030000000000c0
+      = σ1(0x30)  +   0   +    0     +   0
+σ1(0x30) = ROTR¹⁹(0x30) ⊕ ROTR⁶¹(0x30) ⊕ SHR⁶(0x30)
+         = 0006000000000000 ⊕ 0000000000000180 ⊕ 0000000000000000
+         = 0006000000000180
 ```
 
-এখানে rotation আর shift-এর পার্থক্য পরিষ্কার দেখা যায়। `0x18` = `11000` (binary)। **ROTR¹⁹**-এ নিচের দুটো `1` bit ডান দিক দিয়ে বেরিয়ে **বাঁ দিকে ফিরে আসে** (bit 48, 49-এ বসে)। কিন্তু **SHR⁶**-এ ওই bit দুটো **হারিয়ে যায়**, তাই ফল 0।
+এখানে rotation আর shift-এর পার্থক্য পরিষ্কার দেখা যায়। `0x30` = `110000` (binary)। **ROTR¹⁹**-এ দুটো `1` bit (bit 4, 5) ডান দিক দিয়ে বেরিয়ে **বাঁ দিকে ফিরে আসে** (bit 49, 50-এ বসে)। কিন্তু **SHR⁶**-এ ওই bit দুটো **হারিয়ে যায়**, তাই ফল 0।
 
 শেষে একটা **80-word table** আছে (Index, Source, Hex, Decimal, ঐচ্ছিকভাবে Binary)। এখানে block থেকে আসা word নীল আর expanded word বেগুনি রঙে দেখানো হয়।
 
@@ -390,14 +367,14 @@ b, c, d ← old a, b, c      f, g, h ← old e, f, g
 
 খেয়াল করো: Σ1(e), Ch, Σ0(a), Maj শুধু H0–H7-এর উপর নির্ভর করে, তাই round 1-এ এগুলো সব message-এর জন্য একই। Message-এর প্রভাব আসে **W[0]** দিয়ে, T1-এর মাধ্যমে।
 
-Round 1-এর হিসাব সঠিক কিনা সেটা NIST-এর প্রকাশিত `"abc"` উদাহরণের t = 0-এর মানের সাথে মিলিয়ে দেখা হয়েছে (`a = f6afceb8bcfcddf5`, `e = 58cb02347ab51f91`)।
+Round 1-এর engine সঠিক কিনা সেটা NIST-এর প্রকাশিত SHA-512 উদাহরণের t = 0-এর মানের সাথে মিলিয়ে দেখা হয়েছে (`a = f6afceb8bcfcddf5`, `e = 58cb02347ab51f91`)। NIST-এর উদাহরণ raw bytes `61 62 63` hash করে, তাই validation-এ শুধু এই check-এর জন্য ওই bytes সরাসরি engine-এ দেওয়া হয়। এটা কোনো input mode নয়।
 
 ## 14. Notebook Features
 
-- **Message input**: Alphabet (default, `A/a = 0 … Z/z = 25`), Text (UTF-8) অথবা Hex bytes
-- **Example dropdown**: `CSEJNU`, `AHSANULHOQUEABIR`, `JAGANNATHUNIVERSITY`, `csejnu` (lowercase), 111/112/113 letters, 304-letter multi-block, empty, আর UTF-8 উদাহরণ (abc, Hello World, বাংলা)
+- **Message input**: শুধু letter (A–Z, a–z), alphabet mapping `A/a = 0 … Z/z = 25` দিয়ে
+- **Example dropdown**: `CSEJNU`, `AHSANULHOQUEABIR`, `JAGANNATHUNIVERSITY`, `csejnu` (lowercase), 111/112/113 letters, 304-letter multi-block, empty
 - **Process** আর **Reset** button। Input বদলালে "Input changed — click Process" সতর্কবার্তা দেখায়
-- **Character table**: Alphabet mode-এ প্রতিটা letter-এর alphabet position, byte (decimal/hex/binary) আর পুরো A–Z mapping table। UTF-8 mode-এ code point, Unicode name আর প্রতিটা UTF-8 byte
+- **Character table**: প্রতিটা letter-এর alphabet position, byte (decimal/hex/binary), আর পুরো A–Z mapping table
 - **Padding visualizer**: equation, proportional color bar, per-block bar, 128-bit length field, **bit inspector** (navigation button সহ)
 - **Block viewer**: সব block-এর index ও composition, আর প্রথম block (Block 0)-এর hex/binary (block select করার option নেই)
 - **Word table + word inspector** (64-bit grid)
@@ -407,7 +384,7 @@ Round 1-এর হিসাব সঠিক কিনা সেটা NIST-এ�
 - **Working variables a–h**, H→a–h mapping, completion banner
 - **Round 1 calculator (Module 8)**: corrected round diagram, input table, আর 8 ধাপে Σ1, Ch, T1, Σ0, Maj, T2, new a/e, register update (step toggle সহ)
 - **Figure analysis table**
-- **Automated validation** (130+ check) আর hashlib reference digest
+- **Automated validation** (100+ check) আর hashlib reference digest
 - **Fallback mode**: widget না চললেও `configure(...)`, `show(...)`, `print_summary()` দিয়ে কাজ করা যায়
 - **No emoji or icon** notebook-এ: সব label শুধু text (OK / FAIL / Issue)
 - **Responsive design**: desktop আর mobile দুই জায়গাতেই পড়া যায়, বড় table horizontally scroll হয়
@@ -435,10 +412,9 @@ jupyter lab sha512_interactive.ipynb
 
 | Control | কোথায় | কাজ |
 |---|---|---|
-| Input mode | Module 1 | Alphabet (default), Text (UTF-8) অথবা Hex bytes |
 | Example | Module 1 | তৈরি করা test message বেছে নেওয়া (সাথে সাথে process হয়) |
 | Message box + **Process** | Module 1 | নতুন message দিয়ে সব module update করা |
-| **Reset** | Module 1 | Default অবস্থায় (`"CSEJNU"`, Alphabet mode, W[16], All steps) ফিরে যাওয়া |
+| **Reset** | Module 1 | Default অবস্থায় (`"CSEJNU"`, W[16], All steps) ফিরে যাওয়া |
 | Navigation buttons + Start bit slider | Module 2 | Padded message-এর যেকোনো 256-bit অংশ দেখা |
 | Show binary | Module 3 / 4 | Binary representation দেখানো বা লুকানো |
 | Inspect word | Module 4 | W[0..15]-এর যেকোনোটার 64-bit grid |
@@ -452,7 +428,7 @@ jupyter lab sha512_interactive.ipynb
 **Fallback (widget না চললে):**
 
 ```python
-configure(message="AHSANULHOQUEABIR", mode="alpha", t=20, round_step="t1")  # state বদলাও
+configure(message="AHSANULHOQUEABIR", t=20, round_step="t1")  # state বদলাও
 show("schedule")                                              # module আবার দেখাও (static HTML)
 print_summary(t=20)                                           # plain-text report
 ```
@@ -461,7 +437,7 @@ Lab cell-এ `FORCE_STATIC = True` দিলে fallback mode নিজে থ�
 
 ## 17. Technical Implementation Details
 
-- **Pure Python, no dependency**: শুধু `math`, `unicodedata`, `html`, `decimal` আর UI-এর জন্য `ipywidgets`।
+- **Pure Python, no dependency**: শুধু `math`, `html`, `decimal` আর UI-এর জন্য `ipywidgets`।
 - **64-bit unsigned semantics**: Python `int`-এর size সীমাহীন, তাই প্রতিটা operation-এর পর `& MASK64` (`2⁶⁴ − 1`) দিয়ে মান 64-bit-এ নামানো হয়। Signed overflow হওয়ার কোনো সুযোগ নেই।
   ```python
   def rotr64(x, n): return ((x >> n) | (x << (64 - n))) & MASK64
@@ -481,10 +457,10 @@ Lab cell-এ `FORCE_STATIC = True` দিলে fallback mode নিজে থ�
 
 ### Notebook-এর ভেতরে (Validation cell)
 
-এই test message-গুলোর প্রতিটার জন্য check চালানো হয়: Alphabet mode-এ `CSEJNU`, `AHSANULHOQUEABIR`, `JAGANNATHUNIVERSITY`, 111 / 112 / 113 letters, 304-letter multi-block, empty; UTF-8 mode-এ `"ABC"`, `"Hello World"`, বাংলা (`"আমি বাংলায় গান গাই"`), 112 bytes।
+এই test message-গুলোর প্রতিটার জন্য check চালানো হয়: `CSEJNU`, `AHSANULHOQUEABIR`, `JAGANNATHUNIVERSITY`, `csejnu`, 111 / 112 / 113 letters, 304-letter multi-block, empty।
 
 - **Alphabet mapping**: তিনটা উদাহরণ হাতে লেখা প্রত্যাশিত মানের সাথে মেলে (যেমন `CSEJNU → 2 18 4 9 13 20`); lowercase = uppercase; ফল ASCII bytes থেকে আলাদা; A–Z → 0–25 (hex 00–19); space, digit, `Ä`, বাংলা অক্ষর reject হয়
-- **Round 1**: NIST `"abc"` t = 0 মান মেলে; `K[0] = ⌊frac(∛2)·2⁶⁴⌋`; Ch আর Maj প্রতিটা bit-এ সংজ্ঞা মেনে চলে; register shift সঠিক
+- **Round 1**: NIST উদাহরণের (raw bytes `61 62 63`) t = 0 মান মেলে; `K[0] = ⌊frac(∛2)·2⁶⁴⌋`; Ch আর Maj প্রতিটা bit-এ সংজ্ঞা মেনে চলে; register shift সঠিক
 
 - Padded length 1024 দিয়ে বিভাজ্য, `L + 1 + K + 128 = 1024n`, `0 ≤ K < 1024`
 - Block সংখ্যা প্রত্যাশিত মানের সমান (111 → 1, 112 → 2, 113 → 2)
@@ -493,7 +469,6 @@ Lab cell-এ `FORCE_STATIC = True` দিলে fallback mode নিজে থ�
 - প্রতিটা block-এ 16টা word, প্রতিটা ঠিক 64 bit
 - প্রতিটা block-এ 80টা schedule word, সবগুলো `< 2⁶⁴`
 - `derive_word` দিয়ে W[16..79]-এর প্রতিটা আবার তৈরি করে মেলানো
-- প্রতিটা বাংলা code point = 3 UTF-8 bytes
 - ROTR / SHR / σ0 / σ1 একটা আলাদা string-based implementation-এর সাথে মেলে (random 64-bit সংখ্যা দিয়ে)
 - H0–H7 = `⌊frac(√p)·2⁶⁴⌋`, আর working variables = H0–H7
 
@@ -505,19 +480,19 @@ python sha/test_sha512_notebook.py        # অথবা: pytest sha/test_sha512
 
 এই script notebook-এর code cell সরাসরি `.ipynb` থেকে load করে test চালায়, তাই students যে code চালায় ঠিক সেটাই test হয়। এতে আছে:
 
-- **End-to-end digest check**: notebook-এর padding আর message schedule ব্যবহার করে, শুধু test-এর জন্য লেখা একটা compression function দিয়ে digest বের করা হয় এবং `hashlib.sha512()`-এর সাথে মেলানো হয়: 13টা UTF-8 message, আর তিনটা alphabet উদাহরণ (uppercase, lowercase, 9 বার repeat করা multi-block version), যেখানে hashlib-কে mapped bytes দেওয়া হয়। (পুরো compression function notebook-এ **নেই**, notebook-এর scope ঠিক রাখতে।)
+- **End-to-end digest check**: notebook-এর padding আর message schedule ব্যবহার করে, শুধু test-এর জন্য লেখা একটা compression function দিয়ে digest বের করা হয় এবং `hashlib.sha512()`-এর সাথে মেলানো হয়: তিনটা alphabet উদাহরণ (uppercase, lowercase, 9 বার repeat করা multi-block version) আর আরও 11টা letter message, যেখানে hashlib-কে mapped bytes (0–25) দেওয়া হয়। এছাড়া padding/schedule engine-কে random byte string দিয়েও যাচাই করা হয়। (পুরো compression function notebook-এ **নেই**, notebook-এর scope ঠিক রাখতে।)
 - **Alphabet mapping test**: উদাহরণগুলোর মান, case-insensitivity, ASCII থেকে আলাদা, Z = 0x19, invalid input reject
-- **Round 1 test**: notebook-এর `round1_steps` একটা আলাদা reference round-এর সাথে ছয়টা input-এ মেলে, আর NIST `"abc"` মানের সাথেও
+- **Round 1 test**: notebook-এর `round1_steps` একটা আলাদা reference round-এর সাথে পাঁচটা input-এ মেলে, আর NIST উদাহরণের মানের সাথেও
+- Notebook-এ কোথাও `ord()` (ASCII code) ব্যবহার হয়নি, সেটাও test করা হয়
 - Boundary table (0, 3, 111, 112, 113, 239, 240 bytes)
-- Widget interaction simulation: Process, block selector না থাকা ও সব module-এ Block 0, word slider, step toggle, round step toggle, example dropdown, invalid alphabet/hex input error, Reset
+- Widget interaction simulation: Process, block selector না থাকা ও সব module-এ Block 0, word slider, step toggle, round step toggle, example dropdown, invalid input error (যেমন `CSE JNU`), input-mode selector না থাকা, Reset
 - Static fallback mode
 
 ## 19. Limitations and Scope
 
 - Notebook শুধু **Round 1 (t = 0) of Block 0** হিসাব করে। Rounds 2–80 আর final digest নিজে হিসাব করে না। Digest শুধু `hashlib` reference হিসেবে দেখানো হয়।
-- Alphabet mode শুধু ইংরেজি letter (A–Z, a–z) নেয়। Space, digit বা অন্য character থাকলে error দেয়; সেগুলোর জন্য Text (UTF-8) mode ব্যবহার করতে হবে।
+- Input শুধু ইংরেজি letter (A–Z, a–z) নেয়। Space, digit, যতিচিহ্ন বা অন্য কোনো character থাকলে error দেয়। তাই এই notebook-এর digest সাধারণ `sha512("CSEJNU")` (ASCII/UTF-8 bytes)-এর digest থেকে আলাদা, কারণ input bytes আলাদা।
 - শুধু প্রথম block (Block 0) দেখানো হয়। Block > 0-এর working variable (intermediate hash H⁽ⁱ⁾) পেতে আগের block-গুলোর compression লাগে, যা scope-এর বাইরে।
-- Input সবসময় পূর্ণ byte (alphabet, text বা hex)। Spec অনুযায়ী bit-length 8-এর গুণিতক না হলেও SHA-512 চলে, কিন্তু এই notebook-এ arbitrary bit-length input নেওয়ার ব্যবস্থা নেই।
-- "Character" বলতে এখানে **Unicode code point** বোঝানো হয়েছে, grapheme cluster নয়। তাই `"মি"` দুটো আলাদা row-তে দেখায়।
-- খুব বড় message-এর জন্য character table প্রথম 600টা character আর byte stream প্রথম 256টা byte পর্যন্ত দেখায়। হিসাব অবশ্য পুরো message-এর উপরই হয়।
+- প্রতিটা letter একটা পূর্ণ byte। Spec অনুযায়ী bit-length 8-এর গুণিতক না হলেও SHA-512 চলে, কিন্তু এই notebook-এ arbitrary bit-length input নেওয়ার ব্যবস্থা নেই।
+- খুব বড় message-এর জন্য character table প্রথম 600টা letter আর byte stream প্রথম 256টা byte পর্যন্ত দেখায়। হিসাব অবশ্য পুরো message-এর উপরই হয়।
 - এটা একটা **educational tool**। Production কাজে সবসময় `hashlib` বা যাচাই করা cryptographic library ব্যবহার করো।
