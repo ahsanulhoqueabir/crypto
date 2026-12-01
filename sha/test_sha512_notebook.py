@@ -128,6 +128,7 @@ def test_schedule_and_derivations():
 
 
 def test_constants():
+    assert load_cells("engine", "render")["K0"] == K_ROUND[0]
     assert all(E["derive_initial_hash_value"](p) == h for p, h in zip(E["FIRST_8_PRIMES"], E["H_INITIAL"]))
     assert list(E["initialize_working_variables"]().values()) == list(E["H_INITIAL"])
 
@@ -151,15 +152,15 @@ def test_widget_interaction():
     assert "Input changed" in lab.w_status.value
     lab.w_process.click()
     assert len(lab.state["blocks"]) == 2 and "extra block" in lab.h_padding.value
-    assert [d.options[-1][1] for d in lab.w_blocks] == [1, 1, 1]
-    # block selection propagates to all modules
-    lab.w_blocks[1].value = 1
-    assert all(d.value == 1 for d in lab.w_blocks) and lab.block == 1
-    for h in (lab.h_blocks, lab.h_words, lab.h_der, lab.h_table):
-        assert "Selected: Block 1 of 2" in h.value
-    assert "intermediate hash" in lab.h_wv.value
-    W1 = ns["get_schedule"](lab.state, 1)
+    # no block selector anywhere; every module shows Block 0 (first block)
+    assert not hasattr(lab, "w_blocks") and not hasattr(lab, "block")
+    assert not any(isinstance(w, ipywidgets.Dropdown) and w.description == "Block"
+                   for p in lab.panels.values() for w in getattr(p, "children", ()))
+    for h in (lab.h_blocks, lab.h_words, lab.h_der, lab.h_table, lab.h_tr):
+        assert "Block 0 (first block) of 2" in h.value
+    W1 = ns["get_schedule"](lab.state, 0)
     assert ns["hex64"](W1[79]) in lab.h_table.value
+    assert "Round 1 (t = 0)" in lab.h_tr.value and ns["hex64"](W1[0]) in lab.h_tr.value
     # word selection + steps
     lab.w_t.value = 79
     assert "derivation of W[79]" in lab.h_der.value and ns["hex64"](W1[79]) in lab.h_der.value
@@ -177,17 +178,17 @@ def test_widget_interaction():
     lab.w_mode.value = "hex"; lab.w_msg.value = "abc"; lab.w_process.click()
     assert "even number" in lab.w_status.value and lab.state["message"] == "আমি বাংলায় গান গাই"
     lab.w_reset.click()
-    assert lab.state["message"] == "abc" and lab.w_t.value == 16 and lab.w_step.value == "all" and lab.block == 0
+    assert lab.state["message"] == "abc" and lab.w_t.value == 16 and lab.w_step.value == "all"
     assert lab.w_msg.value == "abc" and lab.w_mode.value == "text"
 
 
 def test_static_fallback():
     ns = load_cells("engine", "render", "lab", force_static=True)
     assert not ns["HAS_WIDGETS"]
-    ns["configure"](message="x" * 300, block=2, t=40, step="add")
-    assert "Selected: Block 2 of 3" in ns["LAB"].render("schedule") and "Step 3" in ns["LAB"].render("schedule")
+    ns["configure"](message="x" * 300, t=40, step="add")
+    assert "Block 0 (first block) of 3" in ns["LAB"].render("schedule") and "Step 3" in ns["LAB"].render("schedule")
     with contextlib.redirect_stdout(io.StringIO()) as out:
-        ns["print_summary"](t=40, block=2)
+        ns["print_summary"](t=40)
     assert "Ready for 80 Compression Rounds" in out.getvalue()
 
 
