@@ -5,7 +5,9 @@ Run:  python sha/test_sha512_notebook.py      (or: pytest sha/test_sha512_notebo
 The code cells are loaded straight from the notebook, so the tests always check the
 code students actually run. A *test-only* compression function is defined here to
 confirm end-to-end that the notebook's padding + message schedule produce the same
-digest as hashlib.sha512(). The notebook itself never runs the compression rounds.
+digest as hashlib.sha512() (hashlib is given the alphabet-mapped bytes). The notebook
+itself runs only round 1 (t = 0) of Block 0, which is checked against this reference
+and against NIST's published "abc" values (raw bytes 61 62 63 fed to the engine).
 """
 import contextlib
 import hashlib
@@ -63,12 +65,21 @@ def _primes(k):
 K_ROUND = [_icbrt(p << 192) & MASK64 for p in _primes(80)]   # frac(cbrt(p)) * 2^64
 
 
-def _digest_using_notebook_schedule(message):
+def _reference_round(H, Wt, Kt):
+    """One textbook SHA-512 round (test-only, independent of the notebook's round1_steps)."""
     rotr, add = E["rotr64"], E["add64"]
-    st = E["preprocess"](message)
+    a, b_, c, d, e, f, g, h = H
+    t1 = add(h, rotr(e, 14) ^ rotr(e, 18) ^ rotr(e, 41), (e & f) ^ (~e & MASK64 & g), Kt, Wt)
+    t2 = add(rotr(a, 28) ^ rotr(a, 34) ^ rotr(a, 39), (a & b_) ^ (a & c) ^ (b_ & c))
+    return [add(t1, t2), a, b_, c, add(d, t1), e, f, g]
+
+
+def _digest_from_padded(padded):
+    """Full SHA-512 using the notebook's blocks/words/schedule plus the test-only rounds."""
+    rotr, add = E["rotr64"], E["add64"]
     H = list(E["H_INITIAL"])
-    for b in range(len(st["blocks"])):
-        W = E["get_schedule"](st, b)
+    for block in E["split_blocks"](padded):
+        W = E["message_schedule"](E["block_to_words"](block))
         a, b_, c, d, e, f, g, h = H
         for t in range(80):
             t1 = add(h, rotr(e, 14) ^ rotr(e, 18) ^ rotr(e, 41), (e & f) ^ (~e & MASK64 & g), K_ROUND[t], W[t])
@@ -78,8 +89,13 @@ def _digest_using_notebook_schedule(message):
     return "".join(E["hex64"](x) for x in H)
 
 
-MESSAGES = ["", "ABC", "abc", "Hello World", "আমি বাংলায় গান গাই", "SHA-512 🔐 নিরাপত্তা",
-            "a" * 111, "a" * 112, "a" * 113, "a" * 239, "a" * 240, "x" * 300, "€" * 500]
+ALPHA_EXAMPLES = {
+    "CSEJNU": [2, 18, 4, 9, 13, 20],
+    "AHSANULHOQUEABIR": [0, 7, 18, 0, 13, 20, 11, 7, 14, 16, 20, 4, 0, 1, 8, 17],
+    "JAGANNATHUNIVERSITY": [9, 0, 6, 0, 13, 13, 0, 19, 7, 20, 13, 8, 21, 4, 17, 18, 8, 19, 24],
+}
+LETTER_MESSAGES = ["", "A", "csejnu", "CSEJNU", "A" * 111, "A" * 112, "A" * 113, "Z" * 239, "Z" * 240,
+                   "JAGANNATHUNIVERSITY" * 16, "AbCdEfGhIjKlMnOpQrStUvWxYz" * 20]
 
 
 # ---------- tests ----------
@@ -88,8 +104,57 @@ def test_round_constant_sanity():
 
 
 def test_digest_matches_hashlib():
-    for m in MESSAGES:
-        assert _digest_using_notebook_schedule(m) == hashlib.sha512(m.encode("utf-8")).hexdigest(), m
+    # alphabet input: hashlib receives the mapped bytes (0..25), the notebook receives the letters
+    for m, values in ALPHA_EXAMPLES.items():
+        for variant, expected_bytes in ((m, values), (m.lower(), values), (m * 9, values * 9)):
+            st = E["preprocess"](variant)
+            assert list(st["data"]) == expected_bytes
+            assert _digest_from_padded(st["padding"]["padded"]) == hashlib.sha512(bytes(expected_bytes)).hexdigest()
+    for m in LETTER_MESSAGES:
+        st = E["preprocess"](m)
+        assert _digest_from_padded(st["padding"]["padded"]) == hashlib.sha512(st["data"]).hexdigest(), m
+    # the padding/schedule engine itself on arbitrary byte strings (all 256 byte values)
+    rng = random.Random(7)
+    for n in (0, 1, 55, 111, 112, 113, 127, 128, 239, 240, 500):
+        data = bytes(rng.randrange(256) for _ in range(n))
+        assert _digest_from_padded(E["pad_message"](data)["padded"]) == hashlib.sha512(data).hexdigest(), n
+
+
+def test_alphabet_mapping():
+    assert E["ALPHABET_EXAMPLES"] == tuple(ALPHA_EXAMPLES)
+    for word, values in ALPHA_EXAMPLES.items():
+        data, rows = E["encode_input"](word)
+        assert list(data) == values and len(rows) == len(word)
+        assert [r["value"] for r in rows] == values
+        assert E["encode_input"](word.lower())[0] == data                 # case-insensitive
+        assert data != word.encode("ascii")                               # not ASCII
+    upper = "ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    assert [E["alphabet_value"](c) for c in upper] == list(range(26))
+    assert [E["alphabet_value"](c) for c in upper.lower()] == list(range(26))
+    assert format(E["alphabet_value"]("Z"), "02x") == "19"
+    assert E["preprocess"]("CSEJNU")["data"].hex() == "021204090d14"
+    assert E["encode_input"]("")[0] == b""
+    for bad in ("CSE JNU", "A1", "Ä", "আ", "ß", "-", "\n"):
+        try:
+            E["encode_input"](bad)
+            raise AssertionError(f"{bad!r} should be rejected")
+        except ValueError:
+            pass
+    import re
+    src = open(NB_PATH, encoding="utf-8").read()
+    assert not re.search(r"\bord\(", src), "the notebook must not use ord() / ASCII codes"
+
+
+def test_round1_matches_reference():
+    for m in ["CSEJNU", "AHSANULHOQUEABIR", "JAGANNATHUNIVERSITY", "", "A" * 112]:
+        W = E["get_schedule"](E["preprocess"](m), 0)
+        r = E["round1_steps"](W[0])
+        assert list(r["after"].values()) == _reference_round(list(E["H_INITIAL"]), W[0], K_ROUND[0]), m
+    # NIST "abc" example (raw bytes 61 62 63), intermediate values after t = 0
+    p = E["pad_message"](b"abc")["padded"]
+    r = E["round1_steps"](E["message_schedule"](E["block_to_words"](p))[0])
+    assert E["hex64"](r["after"]["a"]) == "f6afceb8bcfcddf5" and E["hex64"](r["after"]["e"]) == "58cb02347ab51f91"
+    assert E["K0"] == K_ROUND[0] and E["derive_round_constant"](2) == K_ROUND[0]
 
 
 def test_padding_boundaries():
@@ -102,16 +167,9 @@ def test_padding_boundaries():
         assert E["bytes_to_bits"](p["padded"]) == E["pad_bitstring"](E["bytes_to_bits"](b"a" * nbytes))
 
 
-def test_utf8_rows():
-    data, rows = E["encode_input"]("aé্🔐")
-    assert [len(r["bytes"]) for r in rows] == [1, 2, 3, 4] and len(data) == 10
-    data, rows = E["encode_input"]("0x00 ff 10", "hex")
-    assert data == b"\x00\xff\x10" and len(rows) == 3
-
-
 def test_schedule_and_derivations():
     rng = random.Random(1)
-    for m in MESSAGES:
+    for m in LETTER_MESSAGES:
         st = E["preprocess"](m)
         for b in range(len(st["blocks"])):
             W = E["get_schedule"](st, b)
@@ -128,7 +186,6 @@ def test_schedule_and_derivations():
 
 
 def test_constants():
-    assert load_cells("engine", "render")["K0"] == K_ROUND[0]
     assert all(E["derive_initial_hash_value"](p) == h for p, h in zip(E["FIRST_8_PRIMES"], E["H_INITIAL"]))
     assert list(E["initialize_working_variables"]().values()) == list(E["H_INITIAL"])
 
@@ -146,9 +203,9 @@ def test_widget_interaction():
         return
     ns = load_cells("engine", "render", "lab")
     lab = ns["LAB"]
-    assert ns["HAS_WIDGETS"] and "U+0061" in lab.h_input.value and "Ready for 80 Compression Rounds" in lab.h_wv.value
+    assert ns["HAS_WIDGETS"] and "C = 2" in lab.h_input.value and "Ready for 80 Compression Rounds" in lab.h_wv.value
     # type + Process
-    lab.w_msg.value = "a" * 112
+    lab.w_msg.value = "a" * 112          # lower-case letters, value 0
     assert "Input changed" in lab.w_status.value
     lab.w_process.click()
     assert len(lab.state["blocks"]) == 2 and "extra block" in lab.h_padding.value
@@ -156,11 +213,17 @@ def test_widget_interaction():
     assert not hasattr(lab, "w_blocks") and not hasattr(lab, "block")
     assert not any(isinstance(w, ipywidgets.Dropdown) and w.description == "Block"
                    for p in lab.panels.values() for w in getattr(p, "children", ()))
-    for h in (lab.h_blocks, lab.h_words, lab.h_der, lab.h_table, lab.h_tr):
+    for h in (lab.h_blocks, lab.h_words, lab.h_der, lab.h_table, lab.h_r1):
         assert "Block 0 (first block) of 2" in h.value
     W1 = ns["get_schedule"](lab.state, 0)
     assert ns["hex64"](W1[79]) in lab.h_table.value
-    assert "Round 1 (t = 0)" in lab.h_tr.value and ns["hex64"](W1[0]) in lab.h_tr.value
+    assert "Round 1 (t = 0)" in lab.h_r1.value and ns["hex64"](W1[0]) in lab.h_r1.value
+    r1 = ns["round1_steps"](W1[0])
+    assert ns["hex64"](r1["after"]["a"]) in lab.h_r1.value and ns["hex64"](r1["t1"]["result"]) in lab.h_r1.value
+    lab.w_rstep.value = "ch"
+    assert "Step 2 · Ch(e, f, g)" in lab.h_r1.value and "Step 3" not in lab.h_r1.value
+    lab.w_rstep.value = "all"
+    assert all(f"Step {i}" in lab.h_r1.value for i in range(1, 9))
     # word selection + steps
     lab.w_t.value = 79
     assert "derivation of W[79]" in lab.h_der.value and ns["hex64"](W1[79]) in lab.h_der.value
@@ -172,24 +235,27 @@ def test_widget_interaction():
     assert "W[15] (all 64 bits" in lab.h_words.value
     lab.nav["Go to length field"].click()
     assert lab.bit_start == lab.state["padding"]["sections"]["length"][0] // 64 * 64
-    # example dropdown, invalid hex, reset
-    lab.w_example.value = 5
-    assert lab.state["message"] == "আমি বাংলায় গান গাই"
-    lab.w_mode.value = "hex"; lab.w_msg.value = "abc"; lab.w_process.click()
-    assert "even number" in lab.w_status.value and lab.state["message"] == "আমি বাংলায় গান গাই"
+    # example dropdown, invalid input, reset; there is no input-mode selector
+    assert not hasattr(lab, "w_mode") and "mode" not in lab.state
+    lab.w_example.value = 4
+    assert lab.state["message"] == "csejnu" and lab.state["data"].hex() == "021204090d14"
+    lab.w_msg.value = "CSE JNU"; lab.w_process.click()
+    assert "not a letter" in lab.w_status.value and lab.state["message"] == "csejnu"
+    lab.w_example.value = 3
+    assert lab.state["data"] == bytes(ALPHA_EXAMPLES["JAGANNATHUNIVERSITY"])
     lab.w_reset.click()
-    assert lab.state["message"] == "abc" and lab.w_t.value == 16 and lab.w_step.value == "all"
-    assert lab.w_msg.value == "abc" and lab.w_mode.value == "text"
+    assert lab.state["message"] == "CSEJNU" and lab.w_t.value == 16 and lab.w_step.value == "all"
+    assert lab.w_msg.value == "CSEJNU" and lab.w_rstep.value == "all"
 
 
 def test_static_fallback():
     ns = load_cells("engine", "render", "lab", force_static=True)
     assert not ns["HAS_WIDGETS"]
-    ns["configure"](message="x" * 300, t=40, step="add")
+    ns["configure"](message="x" * 300, t=40, step="add", round_step="t2")
     assert "Block 0 (first block) of 3" in ns["LAB"].render("schedule") and "Step 3" in ns["LAB"].render("schedule")
     with contextlib.redirect_stdout(io.StringIO()) as out:
         ns["print_summary"](t=40)
-    assert "Ready for 80 Compression Rounds" in out.getvalue()
+    assert "Round 1 (t = 0)" in out.getvalue() and "Step 6 · T2" in ns["LAB"].render("round1")
 
 
 if __name__ == "__main__":
