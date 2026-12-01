@@ -1,4 +1,4 @@
-# SHA-512 Interactive Lab: Message থেকে Round 0 পর্যন্ত
+# SHA-512 Interactive Lab: Message থেকে প্রথম block-এর প্রথম round পর্যন্ত
 
 [![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/ahsanulhoqueabir/crypto/blob/main/sha/sha512_interactive.ipynb)
 
@@ -153,14 +153,13 @@ Notebook-এর **Bit inspector**-এ প্রতিটা bit-এর position 
 
 Padded message-কে বাঁ দিক থেকে পরপর **1024-bit (128-byte)** টুকরোয় কাটা হয়: `Block 0, Block 1, …, Block n−1`। প্রতিটা block আলাদাভাবে compression function-এ যায়, আর আগের block-এর output (intermediate hash) পরের block-এর input হয়।
 
-Notebook-এর Module 3-এ প্রতিটা block-এর জন্য দেখানো হয়:
+Notebook-এর Module 3-এ:
 
-- index ও bit range (যেমন Block 1 → bits 1024–2047)
-- composition: কতগুলো bit message, `1` bit, zero padding, আর length field থেকে এসেছে
-- hexadecimal (প্রতি লাইনে 2টা word, অর্থাৎ 16 bytes)
-- **Show binary** চালু করলে পুরো 1024 bit
+- মোট block সংখ্যা, আর প্রতিটা block-এর index, bit range (যেমন Block 1 → bits 1024–2047) ও composition (কতগুলো bit message, `1` bit, zero padding, আর length field থেকে এসেছে)
+- **প্রথম block (Block 0)**-এর পুরো hexadecimal (প্রতি লাইনে 2টা word, অর্থাৎ 16 bytes)
+- **Show binary** চালু করলে Block 0-এর পুরো 1024 bit
 
-**Block selector** দিয়ে যেকোনো block বেছে নেওয়া যায়। Module 4, 5 আর 7 তখন সেই block অনুযায়ী update হয়।
+Block বেছে নেওয়ার কোনো option নেই। Module 4, 5, 7 আর শেষ section সবসময় **প্রথম block (Block 0)** নিয়ে কাজ করে।
 
 ## 8. 16 × 64-bit Word Extraction
 
@@ -270,7 +269,7 @@ e = H4   f = H5   g = H6   h = H7
 
 80টা round-এ শুধু `a … h` বদলায়। Round শেষে নতুন hash হয় `Hᵢ = Hᵢ₋₁ + (a..h)` (প্রতিটা word আলাদাভাবে mod 2⁶⁴ যোগ, এটাকে feed-forward বলে)।
 
-> ⚠️ **Multi-block message-এর ক্ষেত্রে:** শুধু **Block 0**-এর জন্য `a–h = H0–H7` (initial constants)। Block i (i > 0)-এর জন্য `a–h` আসে **intermediate hash H⁽ⁱ⁾** থেকে, যেটা পাওয়া যায় আগের সব block compress করার পর। এই notebook compression চালায় না, তাই Block > 0 select করলে notebook এই কথাটা স্পষ্ট করে জানায়। তখনও ওই block-এর 80-word schedule পুরোপুরি দেখা যায়।
+> ⚠️ **Multi-block message-এর ক্ষেত্রে:** শুধু **Block 0**-এর জন্য `a–h = H0–H7` (initial constants)। Block i (i > 0)-এর জন্য `a–h` আসে **intermediate hash H⁽ⁱ⁾** থেকে, যেটা পাওয়া যায় আগের সব block compress করার পর। এই notebook compression চালায় না, তাই শুধু প্রথম block (Block 0) দেখায়, যেখানে `a–h = H0–H7`।
 
 Module 7-এর শেষে দেখায়:
 
@@ -302,7 +301,7 @@ h = g; g = f; f = e; e = d + T1; d = c; c = b; b = a; a = T1 + T2      (সব �
 | "Rotate" নাম | Σ-তে শুধু ROTR থাকে, σ-তে SHR-ও থাকে | ⚠️ σ আর Σ গুলিয়ে ফেলার ঝুঁকি আছে |
 | Final feed-forward `Hᵢ = Hᵢ₋₁ + (a..h)` | Round 79-এর পরে হয় | ⚠️ Figure-এ নেই (এটা per-round figure হওয়ায় স্বাভাবিক, তবে উল্লেখ করা দরকার) |
 
-**উপসংহার:** Figure-এর data flow সঠিক। মূল সমস্যা হলো **Rotate(E)-এর জন্য ভুল বা অসম্পূর্ণ legend**। Notebook-এর শেষ section-এ একটা **corrected SVG redraw** আছে, যেখানে Σ0/Σ1 আলাদা করে লেখা। সেখানে এটাও দেখানো হয় যে notebook round 0-এর জন্য কী কী তৈরি করে রাখে (a–h আর W[0..79])।
+**উপসংহার:** Figure-এর data flow সঠিক। মূল সমস্যা হলো **Rotate(E)-এর জন্য ভুল বা অসম্পূর্ণ legend**। Notebook-এর শেষ section-এ একটা **corrected SVG redraw** আছে, যেখানে Σ0/Σ1 আলাদা করে লেখা। সেখানে **প্রথম block-এর প্রথম round (Round 1, t = 0, Block 0)**-এর input দেখানো হয়: `a–h` (= H0–H7), `W[0]` আর round constant `K[0] = 428a2f98d728ae22`। Round নিজে execute করা হয় না।
 
 ## 14. Notebook Features
 
@@ -310,7 +309,7 @@ h = g; g = f; f = e; e = d + T1; d = c; c = b; b = a; a = T1 + T2      (সব �
 - **Process** আর **Reset** button। Input বদলালে "Input changed — click Process" সতর্কবার্তা দেখায়
 - **Character encoding table**: code point, Unicode name, প্রতিটা UTF-8 byte (decimal/hex/binary), byte offset
 - **Padding visualizer**: equation, proportional color bar, per-block bar, 128-bit length field, **bit inspector** (navigation button সহ)
-- **Block viewer**: সব block, composition, hex/binary toggle, **block selector** (Module 3, 4, 5-এ sync করা)
+- **Block viewer**: সব block-এর index ও composition, আর প্রথম block (Block 0)-এর hex/binary (block select করার option নেই)
 - **Word table + word inspector** (64-bit grid)
 - **Message schedule derivation viewer**: slider, Prev/Next, step toggle (All / σ1 / σ0 / Addition / Result), dependency map
 - **80-word schedule table** (selected word highlight করা)
@@ -348,21 +347,20 @@ jupyter lab sha512_interactive.ipynb
 | Input mode | Module 1 | Text (UTF-8) অথবা Hex bytes |
 | Example | Module 1 | তৈরি করা test message বেছে নেওয়া (সাথে সাথে process হয়) |
 | Message box + **Process** | Module 1 | নতুন message দিয়ে সব module update করা |
-| **Reset** | Module 1 | Default অবস্থায় (`"abc"`, Block 0, W[16], All steps) ফিরে যাওয়া |
+| **Reset** | Module 1 | Default অবস্থায় (`"abc"`, W[16], All steps) ফিরে যাওয়া |
 | Navigation buttons + Start bit slider | Module 2 | Padded message-এর যেকোনো 256-bit অংশ দেখা |
-| **Block** dropdown | Module 3 / 4 / 5 | Block বেছে নেওয়া (তিনটা dropdown সবসময় sync থাকে) |
 | Show binary | Module 3 / 4 | Binary representation দেখানো বা লুকানো |
 | Inspect word | Module 4 | W[0..15]-এর যেকোনোটার 64-bit grid |
 | **W[t] slider**, Prev / Next | Module 5 | W[16]–W[79]-এর যেকোনোটা বেছে নেওয়া |
 | Step toggle | Module 5 | All / σ1 / σ0 / Addition / Result: এক এক ধাপ করে দেখা |
 | Binary checkboxes | Module 5 | Component table / 80-word table-এ binary column |
 
-প্রতিটা module-এর উপরে হলুদ badge-এ **বর্তমানে কোন block আর কোন word select করা আছে** সেটা লেখা থাকে।
+প্রতিটা module-এর উপরে হলুদ badge-এ লেখা থাকে যে **প্রথম block (Block 0)** দেখানো হচ্ছে। Module 5-এ বেছে নেওয়া word-ও badge-এ দেখায়।
 
 **Fallback (widget না চললে):**
 
 ```python
-configure(message="Hello World", block=0, t=20, step="all")   # state বদলাও
+configure(message="Hello World", t=20, step="all")            # state বদলাও
 show("schedule")                                              # module আবার দেখাও (static HTML)
 print_summary(t=20)                                           # plain-text report
 ```
@@ -412,13 +410,13 @@ python sha/test_sha512_notebook.py        # অথবা: pytest sha/test_sha512
 
 - **End-to-end digest check**: notebook-এর padding আর message schedule ব্যবহার করে, শুধু test-এর জন্য লেখা একটা compression function দিয়ে digest বের করা হয় এবং 13টা message-এ `hashlib.sha512()`-এর সাথে মেলানো হয়। Schedule-এ একটা bit ভুল থাকলেও এই test fail করত। (এই compression function notebook-এ **নেই**, notebook-এর scope ঠিক রাখতে।)
 - Boundary table (0, 3, 111, 112, 113, 239, 240 bytes)
-- Widget interaction simulation: Process, block selection sync, word slider, step toggle, example dropdown, invalid hex error, Reset
+- Widget interaction simulation: Process, block selector না থাকা ও সব module-এ Block 0, word slider, step toggle, example dropdown, invalid hex error, Reset
 - Static fallback mode
 
 ## 19. Limitations and Scope
 
 - Notebook **80টা compression round চালায় না** এবং final digest নিজে হিসাব করে না। Digest শুধু `hashlib` reference হিসেবে দেখানো হয়।
-- Block > 0-এর জন্য working variable (intermediate hash H⁽ⁱ⁾) দেখানো সম্ভব নয়, কারণ সেটা পেতে আগের block-গুলোর compression লাগে।
+- শুধু প্রথম block (Block 0) দেখানো হয়। Block > 0-এর working variable (intermediate hash H⁽ⁱ⁾) পেতে আগের block-গুলোর compression লাগে, যা scope-এর বাইরে।
 - Input সবসময় পূর্ণ byte (text বা hex)। Spec অনুযায়ী bit-length 8-এর গুণিতক না হলেও SHA-512 চলে, কিন্তু এই notebook-এ arbitrary bit-length input নেওয়ার ব্যবস্থা নেই।
 - "Character" বলতে এখানে **Unicode code point** বোঝানো হয়েছে, grapheme cluster নয়। তাই `"মি"` দুটো আলাদা row-তে দেখায়।
 - খুব বড় message-এর জন্য character table প্রথম 600টা character আর byte stream প্রথম 256টা byte পর্যন্ত দেখায়। হিসাব অবশ্য পুরো message-এর উপরই হয়।
