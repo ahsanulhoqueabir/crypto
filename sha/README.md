@@ -6,6 +6,7 @@
 > - `sha512_interactive.ipynb`: Google Colab-compatible interactive notebook
 > - `test_sha512_notebook.py`: automated test script (notebook-এর code সরাসরি load করে test করে)
 > - `README.md`: এই guide
+> - [`USAGE_GUIDE.md`](USAGE_GUIDE.md): প্রতিটা button/option বেছে নিলে notebook-এ কী বদলায়, তার click-করে-দেখা guide
 
 ---
 
@@ -409,6 +410,8 @@ jupyter lab sha512_interactive.ipynb
 ```
 
 ## 16. How to Use Interactive Controls
+
+> প্রতিটা option-এর বিস্তারিত উদাহরণ (কোন option বেছে নিলে কোন মান বদলায়) দেখতে [USAGE_GUIDE.md](USAGE_GUIDE.md) পড়ো।
 
 | Control | কোথায় | কাজ |
 |---|---|---|
