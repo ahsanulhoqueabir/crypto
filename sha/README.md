@@ -6,6 +6,7 @@
 > - `sha512_interactive.ipynb`: Google Colab-compatible interactive notebook
 > - `test_sha512_notebook.py`: automated test script (notebook-এর code সরাসরি load করে test করে)
 > - `README.md`: এই guide
+> - `sha512_interactive_backup.ipynb`: আগের version-এর backup (Validation, Fallback আর Figure Check section-সহ)
 > - [`USAGE_GUIDE.md`](USAGE_GUIDE.md): প্রতিটা button/option বেছে নিলে notebook-এ কী বদলায়, তার click-করে-দেখা guide
 
 ---
@@ -184,7 +185,7 @@ Notebook-এর Module 3-এ:
 - **প্রথম block (Block 0)**-এর পুরো hexadecimal (প্রতি লাইনে 2টা word, অর্থাৎ 16 bytes)
 - **Show binary** চালু করলে Block 0-এর পুরো 1024 bit
 
-Block বেছে নেওয়ার কোনো option নেই। Module 4, 5, 7 আর শেষ section সবসময় **প্রথম block (Block 0)** নিয়ে কাজ করে।
+Block বেছে নেওয়ার কোনো option নেই। Module 4, 5, 7 আর 8 সবসময় **প্রথম block (Block 0)** নিয়ে কাজ করে।
 
 ## 8. 16 × 64-bit Word Extraction
 
@@ -326,7 +327,15 @@ h = g; g = f; f = e; e = d + T1; d = c; c = b; b = a; a = T1 + T2      (সব �
 | "Rotate" নাম | Σ-তে শুধু ROTR থাকে, σ-তে SHR-ও থাকে | ⚠️ σ আর Σ গুলিয়ে ফেলার ঝুঁকি আছে |
 | Final feed-forward `Hᵢ = Hᵢ₋₁ + (a..h)` | Round 79-এর পরে হয় | ⚠️ Figure-এ নেই (এটা per-round figure হওয়ায় স্বাভাবিক, তবে উল্লেখ করা দরকার) |
 
-**উপসংহার:** Figure-এর data flow সঠিক। মূল সমস্যা হলো **Rotate(E)-এর জন্য ভুল বা অসম্পূর্ণ legend**। Notebook-এর Module 8-এ একটা **corrected SVG redraw** আছে, যেখানে Σ0/Σ1 আলাদা করে লেখা, আর তার পরের section-এ এই figure check table।
+**উপসংহার:** Figure-এর data flow সঠিক। মূল সমস্যা হলো **Rotate(E)-এর জন্য ভুল বা অসম্পূর্ণ legend**। উপরের ⚠️ চিহ্নিত সমস্যাগুলো notebook-এর **Module 8 diagram-এ ঠিক করা হয়েছে** (আলাদা "figure check" section আর রাখা হয়নি):
+
+| সমস্যা | Module 8-এ যেভাবে ঠিক করা হয়েছে |
+|---|---|
+| Rotate(E)-এর ভুল/অসম্পূর্ণ legend | দুটো box-এ আলাদা নাম **Σ0(A)** আর **Σ1(E)**, আর legend-এ দুটোর আলাদা rotation: 28/34/39 আর 14/18/41 |
+| "Rotate" নামে σ/Σ গুলিয়ে যাওয়ার ঝুঁকি | Legend-এ লেখা: Σ শুধু rotation; Module 5-এর σ0/σ1 আলাদা, ওগুলোতে SHR-ও আছে |
+| Kᵢ-এর উৎস দেখানো নেই | `K[0] = 428a2f98d728ae22` = frac(∛2)-এর প্রথম 64 bit, আর W[0] কোথা থেকে আসে (Module 5) সেটাও লেখা |
+| Final feed-forward নেই | Legend-এ: round 80-এর পরে `Hᵢ = Hᵢ₋₁ + (a…h)` (এই notebook-এ execute হয় না) |
+| Mixer output-এর label নেই | দুটো adder-এর output **T1** আর **T2** নামে চিহ্নিত |
 
 ### 13.1 Round 1 (t = 0) of Block 0: ধাপে ধাপে হিসাব (Module 8)
 
@@ -368,7 +377,7 @@ b, c, d ← old a, b, c      f, g, h ← old e, f, g
 
 খেয়াল করো: Σ1(e), Ch, Σ0(a), Maj শুধু H0–H7-এর উপর নির্ভর করে, তাই round 1-এ এগুলো সব message-এর জন্য একই। Message-এর প্রভাব আসে **W[0]** দিয়ে, T1-এর মাধ্যমে।
 
-Round 1-এর engine সঠিক কিনা সেটা NIST-এর প্রকাশিত SHA-512 উদাহরণের t = 0-এর মানের সাথে মিলিয়ে দেখা হয়েছে (`a = f6afceb8bcfcddf5`, `e = 58cb02347ab51f91`)। NIST-এর উদাহরণ raw bytes `61 62 63` hash করে, তাই validation-এ শুধু এই check-এর জন্য ওই bytes সরাসরি engine-এ দেওয়া হয়। এটা কোনো input mode নয়।
+Round 1-এর engine সঠিক কিনা সেটা NIST-এর প্রকাশিত SHA-512 উদাহরণের t = 0-এর মানের সাথে মিলিয়ে দেখা হয়েছে (`a = f6afceb8bcfcddf5`, `e = 58cb02347ab51f91`)। NIST-এর উদাহরণ raw bytes `61 62 63` hash করে, তাই test script-এ শুধু এই check-এর জন্য ওই bytes সরাসরি engine-এ দেওয়া হয়। এটা কোনো input mode নয়।
 
 ## 14. Notebook Features
 
@@ -384,9 +393,7 @@ Round 1-এর engine সঠিক কিনা সেটা NIST-এর প্�
 - **H0–H7 table**: square root আর exact re-derivation সহ
 - **Working variables a–h**, H→a–h mapping, completion banner
 - **Round 1 calculator (Module 8)**: corrected round diagram, input table, আর 8 ধাপে Σ1, Ch, T1, Σ0, Maj, T2, new a/e, register update (step toggle সহ)
-- **Figure analysis table**
-- **Automated validation** (100+ check) আর hashlib reference digest
-- **Fallback mode**: widget না চললেও `configure(...)`, `show(...)`, `print_summary()` দিয়ে কাজ করা যায়
+- **Code functions**: widget না চললেও `configure(...)`, `show(...)`, `print_summary()` দিয়ে কাজ করা যায় (lab cell-এ define করা; আলাদা fallback section নেই)
 - **No emoji or icon** notebook-এ: সব label শুধু text (OK / FAIL / Issue)
 - **Responsive design**: desktop আর mobile দুই জায়গাতেই পড়া যায়, বড় table horizontally scroll হয়
 
@@ -452,15 +459,17 @@ Lab cell-এ `FORCE_STATIC = True` দিলে fallback mode নিজে থ�
 - **Alphabet mapping**: `ALPHABET_MAP` একটা explicit dictionary (`"A"→0 … "Z"→25` আর `"a"→0 … "z"→25`)। `alphabet_value(ch)` এই table থেকে মান নেয়; table-এ না থাকলে `ValueError`। কোথাও `ord()` বা ASCII code ব্যবহার হয় না।
 - **Round 1 engine**: `round1_steps(W0)` Σ1, Ch-এর প্রতিটা bitwise ধাপ, T1-এর প্রতিটা যোগ (raw sum ও carry), Σ0, Maj, T2, new a, new e আর পুরো register update return করে। `K0` constant `derive_round_constant(2)` দিয়ে যাচাই করা হয়।
 - **Derivation engine**: `derive_word(W, t)` প্রতিটা σ step, প্রতিটা addition-এর raw sum, carry আর result return করে, এবং `assert` দিয়ে নিশ্চিত করে যে ফল schedule-এর `W[t]`-এর সাথে মেলে।
-- **hashlib policy**: `hashlib.sha512()` **শুধু** validation cell-এ reference digest দেখানোর জন্য ব্যবহার হয়। কোনো intermediate value তৈরিতে ব্যবহার হয় না।
+- **hashlib policy**: `hashlib.sha512()` notebook-এ ব্যবহার হয় না; শুধু test script-এ চূড়ান্ত digest মেলানোর জন্য ব্যবহার হয়।
 - **Colab rendering**: Colab প্রতিটা cell-এর output আলাদা iframe-এ দেখায়, তাই প্রতিটা HTML block-এ নিজস্ব CSS থাকে। UI-তে শুধু core widget (`HTML`, `Dropdown`, `IntSlider`, `ToggleButtons`, `Checkbox`, `Button`, `Textarea`) ব্যবহার হয়েছে, যেগুলো ipywidgets 7 (Colab) আর 8 দুটোতেই চলে।
 - **Architecture**: Engine (pure functions) → Renderers (state → HTML) → `Sha512Lab` controller (widgets + events)। প্রতিটা module cell শুধু `show("<module>")` call করে।
 
 ## 18. Validation and Testing
 
-### Notebook-এর ভেতরে (Validation cell)
+### কী কী যাচাই করা হয়
 
-এই test message-গুলোর প্রতিটার জন্য check চালানো হয়: `CSEJNU`, `AHSANULHOQUEABIR`, `JAGANNATHUNIVERSITY`, `csejnu`, 111 / 112 / 113 letters, 304-letter multi-block, empty।
+Notebook-এ আর আলাদা Validation section নেই; সব check এখন repository test script-এ (নিচে)। আগের validation, fallback আর figure-check section-সহ notebook-এর পুরোনো version `sha512_interactive_backup.ipynb`-এ রাখা আছে।
+
+এই test message-গুলোর জন্য check চালানো হয়: `CSEJNU`, `AHSANULHOQUEABIR`, `JAGANNATHUNIVERSITY`, `csejnu`, 111 / 112 / 113 letters, 304-letter multi-block, empty।
 
 - **Alphabet mapping**: তিনটা উদাহরণ হাতে লেখা প্রত্যাশিত মানের সাথে মেলে (যেমন `CSEJNU → 2 18 4 9 13 20`); lowercase = uppercase; ফল ASCII bytes থেকে আলাদা; A–Z → 0–25 (hex 00–19); space, digit, `Ä`, বাংলা অক্ষর reject হয়
 - **Round 1**: NIST উদাহরণের (raw bytes `61 62 63`) t = 0 মান মেলে; `K[0] = ⌊frac(∛2)·2⁶⁴⌋`; Ch আর Maj প্রতিটা bit-এ সংজ্ঞা মেনে চলে; register shift সঠিক

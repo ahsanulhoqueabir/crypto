@@ -190,11 +190,6 @@ def test_constants():
     assert list(E["initialize_working_variables"]().values()) == list(E["H_INITIAL"])
 
 
-def test_notebook_validation_cell():
-    ns = load_cells("engine", "render", "lab", "validation", force_static=True)
-    assert all(r[2] for r in ns["VALIDATION_RESULTS"]) and len(ns["VALIDATION_RESULTS"]) > 70
-
-
 def test_widget_interaction():
     try:
         import ipywidgets  # noqa: F401
@@ -246,6 +241,16 @@ def test_widget_interaction():
     lab.w_reset.click()
     assert lab.state["message"] == "CSEJNU" and lab.w_t.value == 16 and lab.w_step.value == "all"
     assert lab.w_msg.value == "CSEJNU" and lab.w_rstep.value == "all"
+
+
+def test_removed_sections_and_round_figure():
+    nb = json.load(open(NB_PATH, encoding="utf-8"))
+    text = json.dumps(nb)
+    assert "Figure Check" not in text and "FIGURE_FINDINGS" not in text
+    assert "## Validation" not in text and "## Fallback" not in text
+    svg = load_cells("engine", "render")["ROUND_SVG"]
+    for fix in ("ROTR14 ⊕ ROTR18 ⊕ ROTR41", "frac(∛2)", "σ0/σ1", "feed-forward"):
+        assert fix in svg, fix
 
 
 def test_static_fallback():

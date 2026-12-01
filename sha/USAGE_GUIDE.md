@@ -20,7 +20,7 @@
 | [Schedule step buttons](#8-schedule-step-buttons-module-5) | Module 5 | Derivation-এর একটা অংশ আলাদা করে দেখা |
 | [Binary checkboxes](#9-binary-checkboxes-module-5) | Module 5 | Component table আর 80-word table-এ binary column |
 | [Round 1 step buttons](#10-round-1-step-buttons-module-8) | Module 8 | Round 1-এর হিসাব এক ধাপ করে দেখা |
-| [Code functions (fallback)](#11-code-functions-widgets-ছাড়া) | যেকোনো code cell | Widget ছাড়া code দিয়ে একই কাজ |
+| [Code functions](#11-code-functions-widgets-ছাড়া) | যেকোনো code cell | Widget ছাড়া code দিয়ে একই কাজ |
 
 **শুরু করতে:** Colab-এ notebook খুলে **Runtime → Run all** চালাও। সব module `CSEJNU` দিয়ে ভরে যাবে।
 
@@ -597,7 +597,7 @@ Widget চালু থাকলে widget-গুলোও সাথে সা�
 <details>
 <summary><b><code>show("…")</code>: একটা module দেখানো</b></summary>
 
-`"input"`, `"padding"`, `"blocks"`, `"words"`, `"schedule"`, `"schedule_table"`, `"initial_hash"`, `"working_vars"`, `"round1"`, `"figure_check"`।
+`"input"`, `"padding"`, `"blocks"`, `"words"`, `"schedule"`, `"schedule_table"`, `"initial_hash"`, `"working_vars"`, `"round1"`।
 Widget থাকলে interactive panel, না থাকলে static HTML দেখায়।
 
 </details>
