@@ -1,0 +1,199 @@
+"""Automated tests for sha512_interactive.ipynb.
+
+Run:  python sha/test_sha512_notebook.py      (or: pytest sha/test_sha512_notebook.py)
+
+The code cells are loaded straight from the notebook, so the tests always check the
+code students actually run. A *test-only* compression function is defined here to
+confirm end-to-end that the notebook's padding + message schedule produce the same
+digest as hashlib.sha512(). The notebook itself never runs the compression rounds.
+"""
+import contextlib
+import hashlib
+import io
+import json
+import os
+import random
+
+NB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sha512_interactive.ipynb")
+
+
+def load_cells(*tags, force_static=None):
+    """Execute the notebook code cells carrying the given tags; return their namespace."""
+    with open(NB_PATH, encoding="utf-8") as fh:
+        nb = json.load(fh)
+    ns = {"__name__": "sha512_nb"}
+    for cell in nb["cells"]:
+        if cell["cell_type"] == "code" and set(cell.get("metadata", {}).get("tags", [])) & set(tags):
+            src = "".join(cell["source"])
+            if force_static is not None:
+                src = src.replace("FORCE_STATIC = False", f"FORCE_STATIC = {force_static}")
+            with contextlib.redirect_stdout(io.StringIO()):
+                exec(compile(src, f"<notebook:{cell['metadata']['tags'][0]}>", "exec"), ns)
+    return ns
+
+
+E = load_cells("engine")
+MASK64 = E["MASK64"]
+
+
+# ---------- test-only reference compression (NOT part of the notebook) ----------
+def _icbrt(n):
+    x = 1 << ((n.bit_length() + 2) // 3)
+    while True:
+        y = (2 * x + n // (x * x)) // 3
+        if y >= x:
+            break
+        x = y
+    while x ** 3 > n:
+        x -= 1
+    while (x + 1) ** 3 <= n:
+        x += 1
+    return x
+
+
+def _primes(k):
+    out, c = [], 2
+    while len(out) < k:
+        if all(c % p for p in out):
+            out.append(c)
+        c += 1
+    return out
+
+
+K_ROUND = [_icbrt(p << 192) & MASK64 for p in _primes(80)]   # frac(cbrt(p)) * 2^64
+
+
+def _digest_using_notebook_schedule(message):
+    rotr, add = E["rotr64"], E["add64"]
+    st = E["preprocess"](message)
+    H = list(E["H_INITIAL"])
+    for b in range(len(st["blocks"])):
+        W = E["get_schedule"](st, b)
+        a, b_, c, d, e, f, g, h = H
+        for t in range(80):
+            t1 = add(h, rotr(e, 14) ^ rotr(e, 18) ^ rotr(e, 41), (e & f) ^ (~e & MASK64 & g), K_ROUND[t], W[t])
+            t2 = add(rotr(a, 28) ^ rotr(a, 34) ^ rotr(a, 39), (a & b_) ^ (a & c) ^ (b_ & c))
+            h, g, f, e, d, c, b_, a = g, f, e, add(d, t1), c, b_, a, add(t1, t2)
+        H = [add(x, y) for x, y in zip(H, (a, b_, c, d, e, f, g, h))]
+    return "".join(E["hex64"](x) for x in H)
+
+
+MESSAGES = ["", "ABC", "abc", "Hello World", "আমি বাংলায় গান গাই", "SHA-512 🔐 নিরাপত্তা",
+            "a" * 111, "a" * 112, "a" * 113, "a" * 239, "a" * 240, "x" * 300, "€" * 500]
+
+
+# ---------- tests ----------
+def test_round_constant_sanity():
+    assert K_ROUND[0] == 0x428a2f98d728ae22 and K_ROUND[79] == 0x6c44198c4a475817
+
+
+def test_digest_matches_hashlib():
+    for m in MESSAGES:
+        assert _digest_using_notebook_schedule(m) == hashlib.sha512(m.encode("utf-8")).hexdigest(), m
+
+
+def test_padding_boundaries():
+    expect = {0: (1, 895), 3: (1, 871), 111: (1, 7), 112: (2, 1023), 113: (2, 1015), 239: (2, 7), 240: (3, 1023)}
+    for nbytes, (blocks, k) in expect.items():
+        p = E["pad_message"](b"a" * nbytes)
+        assert (p["n_blocks"], p["K"]) == (blocks, k), nbytes
+        assert p["L"] + 1 + p["K"] + 128 == 1024 * p["n_blocks"]
+        assert int.from_bytes(p["padded"][-16:], "big") == nbytes * 8
+        assert E["bytes_to_bits"](p["padded"]) == E["pad_bitstring"](E["bytes_to_bits"](b"a" * nbytes))
+
+
+def test_utf8_rows():
+    data, rows = E["encode_input"]("aé্🔐")
+    assert [len(r["bytes"]) for r in rows] == [1, 2, 3, 4] and len(data) == 10
+    data, rows = E["encode_input"]("0x00 ff 10", "hex")
+    assert data == b"\x00\xff\x10" and len(rows) == 3
+
+
+def test_schedule_and_derivations():
+    rng = random.Random(1)
+    for m in MESSAGES:
+        st = E["preprocess"](m)
+        for b in range(len(st["blocks"])):
+            W = E["get_schedule"](st, b)
+            assert len(W) == 80 and all(0 <= w <= MASK64 for w in W)
+            for t in range(16, 80):
+                d = E["derive_word"](W, t)
+                assert d["result"] == W[t]
+                assert d["s1"]["result"] == E["sigma1"](W[t - 2]) and d["s0"]["result"] == E["sigma0"](W[t - 15])
+    for _ in range(500):
+        x, n = rng.getrandbits(64), rng.randrange(1, 64)
+        s = format(x, "064b")
+        assert E["rotr64"](x, n) == int(s[-n:] + s[:-n], 2)
+        assert E["shr64"](x, n) == int("0" * n + s[:-n], 2)
+
+
+def test_constants():
+    assert all(E["derive_initial_hash_value"](p) == h for p, h in zip(E["FIRST_8_PRIMES"], E["H_INITIAL"]))
+    assert list(E["initialize_working_variables"]().values()) == list(E["H_INITIAL"])
+
+
+def test_notebook_validation_cell():
+    ns = load_cells("engine", "render", "lab", "validation", force_static=True)
+    assert all(r[2] for r in ns["VALIDATION_RESULTS"]) and len(ns["VALIDATION_RESULTS"]) > 70
+
+
+def test_widget_interaction():
+    try:
+        import ipywidgets  # noqa: F401
+    except ImportError:
+        print("  (ipywidgets not installed — widget test skipped)")
+        return
+    ns = load_cells("engine", "render", "lab")
+    lab = ns["LAB"]
+    assert ns["HAS_WIDGETS"] and "U+0061" in lab.h_input.value and "Ready for 80 Compression Rounds" in lab.h_wv.value
+    # type + Process
+    lab.w_msg.value = "a" * 112
+    assert "Input changed" in lab.w_status.value
+    lab.w_process.click()
+    assert len(lab.state["blocks"]) == 2 and "extra block" in lab.h_padding.value
+    assert [d.options[-1][1] for d in lab.w_blocks] == [1, 1, 1]
+    # block selection propagates to all modules
+    lab.w_blocks[1].value = 1
+    assert all(d.value == 1 for d in lab.w_blocks) and lab.block == 1
+    for h in (lab.h_blocks, lab.h_words, lab.h_der, lab.h_table):
+        assert "Selected: Block 1 of 2" in h.value
+    assert "intermediate hash" in lab.h_wv.value
+    W1 = ns["get_schedule"](lab.state, 1)
+    assert ns["hex64"](W1[79]) in lab.h_table.value
+    # word selection + steps
+    lab.w_t.value = 79
+    assert "derivation of W[79]" in lab.h_der.value and ns["hex64"](W1[79]) in lab.h_der.value
+    lab.w_next.click(); assert lab.w_t.value == 79
+    lab.w_prev.click(); assert lab.w_t.value == 78
+    lab.w_step.value = "s0"
+    assert "Step 2" in lab.h_der.value and "Step 1" not in lab.h_der.value
+    lab.w_word.value = 15
+    assert "W[15] (all 64 bits" in lab.h_words.value
+    lab.nav["Go to length field"].click()
+    assert lab.bit_start == lab.state["padding"]["sections"]["length"][0] // 64 * 64
+    # example dropdown, invalid hex, reset
+    lab.w_example.value = 5
+    assert lab.state["message"] == "আমি বাংলায় গান গাই"
+    lab.w_mode.value = "hex"; lab.w_msg.value = "abc"; lab.w_process.click()
+    assert "even number" in lab.w_status.value and lab.state["message"] == "আমি বাংলায় গান গাই"
+    lab.w_reset.click()
+    assert lab.state["message"] == "abc" and lab.w_t.value == 16 and lab.w_step.value == "all" and lab.block == 0
+    assert lab.w_msg.value == "abc" and lab.w_mode.value == "text"
+
+
+def test_static_fallback():
+    ns = load_cells("engine", "render", "lab", force_static=True)
+    assert not ns["HAS_WIDGETS"]
+    ns["configure"](message="x" * 300, block=2, t=40, step="add")
+    assert "Selected: Block 2 of 3" in ns["LAB"].render("schedule") and "Step 3" in ns["LAB"].render("schedule")
+    with contextlib.redirect_stdout(io.StringIO()) as out:
+        ns["print_summary"](t=40, block=2)
+    assert "Ready for 80 Compression Rounds" in out.getvalue()
+
+
+if __name__ == "__main__":
+    tests = [(k, v) for k, v in sorted(globals().items()) if k.startswith("test_") and callable(v)]
+    for name, fn in tests:
+        fn()
+        print(f"PASS  {name}")
+    print(f"\nAll {len(tests)} tests passed.")
