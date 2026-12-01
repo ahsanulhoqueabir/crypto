@@ -201,7 +201,7 @@ W[t] = ( σ1(W[t−2]) + W[t−7] + σ0(W[t−15]) + W[t−16] ) mod 2⁶⁴   1
 2. **Step 1 · σ1(W[t−2])**: ROTR¹⁹, ROTR⁶¹, SHR⁶-এর প্রতিটা output, তারপর XOR
 3. **Step 2 · σ0(W[t−15])**: ROTR¹, ROTR⁸, SHR⁷, তারপর XOR
 4. **Step 3 · Addition**: প্রতিটা যোগের পর raw sum, carry out (যেটা বাদ যায়), আর running result mod 2⁶⁴
-5. **Step 4 · Result**: চূড়ান্ত W[t], আর schedule table-এর সাথে মিলিয়ে ✓ check
+5. **Step 4 · Result**: চূড়ান্ত W[t], আর schedule table-এর সাথে মিলিয়ে `OK` check
 
 একটা **dependency map**-এ W[0..79]-এর মধ্যে target word আর তার চারটা input রং দিয়ে আলাদা করে দেখানো হয়।
 
@@ -257,7 +257,7 @@ Hᵢ = ⌊ frac(√pᵢ) × 2⁶⁴ ⌋
 | H6 | 17 | `1f83d9abfb41bd6b` |
 | H7 | 19 | `5be0cd19137e2179` |
 
-এগুলোকে **"nothing-up-my-sleeve numbers"** বলা হয়। এগুলো এমন একটা সহজ, সবার জানা সূত্র থেকে আসে যে designer গোপনে কোনো backdoor বসিয়েছে এমন সন্দেহের সুযোগ থাকে না। Notebook প্রতিটা constant `math.isqrt(p << 128) mod 2⁶⁴` দিয়ে **exact integer arithmetic**-এ আবার হিসাব করে মিলিয়ে দেখায় (✓ column)।
+এগুলোকে **"nothing-up-my-sleeve numbers"** বলা হয়। এগুলো এমন একটা সহজ, সবার জানা সূত্র থেকে আসে যে designer গোপনে কোনো backdoor বসিয়েছে এমন সন্দেহের সুযোগ থাকে না। Notebook প্রতিটা constant `math.isqrt(p << 128) mod 2⁶⁴` দিয়ে **exact integer arithmetic**-এ আবার হিসাব করে মিলিয়ে দেখায় (`Re-derived` column-এ `OK`)।
 
 ## 12. Working Variable Initialization
 
@@ -306,7 +306,7 @@ h = g; g = f; f = e; e = d + T1; d = c; c = b; b = a; a = T1 + T2      (সব �
 
 ## 14. Notebook Features
 
-- **Message input** (Text/UTF-8 অথবা Hex bytes) আর **example dropdown** (empty, ABC, Hello World, বাংলা, emoji, 111/112/113 bytes, multi-block)
+- **Message input** (Text/UTF-8 অথবা Hex bytes) আর **example dropdown** (empty, ABC, Hello World, বাংলা, 1–4 byte UTF-8 mix, 111/112/113 bytes, multi-block)
 - **Process** আর **Reset** button। Input বদলালে "Input changed — click Process" সতর্কবার্তা দেখায়
 - **Character encoding table**: code point, Unicode name, প্রতিটা UTF-8 byte (decimal/hex/binary), byte offset
 - **Padding visualizer**: equation, proportional color bar, per-block bar, 128-bit length field, **bit inspector** (navigation button সহ)
@@ -319,6 +319,7 @@ h = g; g = f; f = e; e = d + T1; d = c; c = b; b = a; a = T1 + T2      (সব �
 - **Corrected compression-round diagram** আর figure analysis table
 - **Automated validation** (70+ check) আর hashlib reference digest
 - **Fallback mode**: widget না চললেও `configure(...)`, `show(...)`, `print_summary()` দিয়ে কাজ করা যায়
+- **No emoji or icon** notebook-এ: সব label শুধু text (OK / FAIL / Issue)
 - **Responsive design**: desktop আর mobile দুই জায়গাতেই পড়া যায়, বড় table horizontally scroll হয়
 
 ## 15. Google Colab Setup and Execution
@@ -328,7 +329,7 @@ h = g; g = f; f = e; e = d + T1; d = c; c = b; b = a; a = T1 + T2      (সব �
    > এই link `main` branch থেকে file খোঁজে। File এখনো অন্য branch-এ থাকলে Colab-এ **File → Open notebook → GitHub** tab-এ `ahsanulhoqueabir/crypto` লিখে সঠিক branch বেছে নাও। অথবা repo থেকে `.ipynb` download করে **File → Upload notebook** দিয়ে upload করো।
 2. **Runtime → Run all** (অথবা `Ctrl+F9`) চালাও।
 3. কোনো `pip install` লাগে না। Colab-এ Python standard library আর `ipywidgets` আগে থেকেই থাকে।
-4. Setup cell-এ `ipywidgets` version আর lab cell-এ `Interactive widgets: enabled ✓` দেখা গেলে সব ঠিক আছে।
+4. Setup cell-এ `ipywidgets` version আর lab cell-এ `Interactive widgets: enabled` দেখা গেলে সব ঠিক আছে।
 5. Setup, renderer আর lab cell-গুলো Colab-এ **form view**-তে (code লুকানো অবস্থায়) খোলে। Code দেখতে চাইলে cell-এ double-click করো। Engine cell-এর code ইচ্ছা করে খোলা রাখা হয়েছে, যাতে পড়া যায়।
 
 **Local Jupyter-এ চালাতে:**
@@ -352,7 +353,7 @@ jupyter lab sha512_interactive.ipynb
 | **Block** dropdown | Module 3 / 4 / 5 | Block বেছে নেওয়া (তিনটা dropdown সবসময় sync থাকে) |
 | Show binary | Module 3 / 4 | Binary representation দেখানো বা লুকানো |
 | Inspect word | Module 4 | W[0..15]-এর যেকোনোটার 64-bit grid |
-| **W[t] slider**, ◀ Prev / Next ▶ | Module 5 | W[16]–W[79]-এর যেকোনোটা বেছে নেওয়া |
+| **W[t] slider**, Prev / Next | Module 5 | W[16]–W[79]-এর যেকোনোটা বেছে নেওয়া |
 | Step toggle | Module 5 | All / σ1 / σ0 / Addition / Result: এক এক ধাপ করে দেখা |
 | Binary checkboxes | Module 5 | Component table / 80-word table-এ binary column |
 
